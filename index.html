@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A-Frame AR 演示</title>
+  
+  <!-- 使用兼容的版本组合 -->
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <script src="https://unpkg.com/@ar-js-org/ar.js@3.4.3/aframe/build/aframe-ar.js"></script>
+  
+  <style>
+    body { margin: 0; overflow: hidden; }
+    .loading { 
+      position: fixed; 
+      top: 50%; 
+      left: 50%; 
+      transform: translate(-50%, -50%); 
+      color: white; 
+      background: rgba(0,0,0,0.7); 
+      padding: 20px; 
+      border-radius: 10px;
+      z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <!-- 加载提示 -->
+  <div id="loading" class="loading">正在加载AR体验...</div>
+  
+  <!-- 修复后的AR场景 -->
+  <a-scene 
+    arjs="
+      sourceType: webcam;
+      detectionMode: mono_and_matrix;
+      matrixCodeType: 3x3;
+      debugUIEnabled: false;
+    " 
+    embedded
+    renderer="logarithmicDepthBuffer: true;"
+  >
+    <!-- 相机配置 -->
+    <a-entity
+      camera
+      arjs-camera="
+        far: 1000;
+        near: 0.1;
+      "
+      wasd-controls="enabled: false"
+      look-controls="enabled: false"
+    ></a-entity>
+
+    <!-- Hiro标记 -->
+    <a-marker 
+      type="pattern" 
+      preset="hiro"
+      emitevents="true"
+      id="marker"
+    >
+      <a-entity 
+        gltf-model="./demo/26380429b7334e1ea9723d2d858b921d.gltf"
+        position="0 0 0"
+        scale="0.1 0.1 0.1"
+        rotation="0 0 0"
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 5000"
+      >
+        <!-- 加载失败时的备用显示 -->
+        <a-box 
+          position="0 0 0" 
+          scale="1 1 1" 
+          color="#FF0000" 
+          visible="false"
+          id="fallbackModel"
+        ></a-box>
+      </a-entity>
+    </a-marker>
+
+    <!-- 调试标记已移除 -->
+
+    <!-- 静态模型展示 - 不依赖AR标记，始终可见 -->
+    <a-entity 
+      position="0 0 -2"
+      scale="0.1 0.1 0.1"
+      rotation="0 0 0"
+      animation="property: rotation; to: 0 360 0; loop: true; dur: 10000"
+      visible="true"
+      id="staticModel"
+    >
+      <a-entity 
+        gltf-model="./demo/26380429b7334e1ea9723d2d858b921d.gltf"
+      ></a-entity>
+    </a-entity>
+
+    <!-- 静态模型说明 -->
+    <a-entity 
+      position="0 1.8 -2" 
+      scale="1.2 1.2 1.2" 
+      visible="true"
+      text="value: 静态模型展示 (旋转中); align: center; color: white; width: 5"
+    ></a-entity>
+
+    <!-- 标记未找到时的提示 -->
+    <a-entity 
+      id="noMarkerMessage" 
+      position="0 1.5 -2" 
+      scale="1.5 1.5 1.5" 
+      visible="true"
+      text="value: 请将摄像头对准HIRO标记; align: center; color: white; width: 5"
+    ></a-entity>
+
+    <!-- 调试信息显示 -->
+    <a-entity 
+      id="debugInfo" 
+      position="0 1.2 -2" 
+      scale="1 1 1" 
+      visible="true"
+      text="value: 等待标记检测; align: center; color: white; width: 5"
+    ></a-entity>
+
+  </a-scene>
+
+  <script>
+    // 错误处理和调试
+    console.log('AR页面初始化');
+    
+    // 模型加载处理
+    const scene = document.querySelector('a-scene');
+    const debugInfo = document.getElementById('debugInfo');
+    
+    scene.addEventListener('loaded', function() {
+      console.log('A-Frame场景加载完成');
+      document.getElementById('loading').style.display = 'none';
+      debugInfo.setAttribute('text', 'value', '场景加载完成，等待模型加载...');
+    });
+
+    // 主AR模型加载事件监听
+    const model = document.querySelector('[gltf-model]:not(#staticModel *)');
+    
+    model.addEventListener('model-loaded', function() {
+      console.log('AR模型加载成功');
+      document.getElementById('fallbackModel').setAttribute('visible', 'false');
+      debugInfo.setAttribute('text', 'value', 'AR模型加载成功，等待标记检测...');
+      
+      // 添加一个延迟，确保模型完全初始化后再进行其他操作
+      setTimeout(() => {
+        console.log('AR模型已完全初始化');
+      }, 1000);
+    });
+
+    // 静态模型加载事件监听
+    const staticModel = document.querySelector('#staticModel [gltf-model]');
+    
+    staticModel.addEventListener('model-loaded', function() {
+      console.log('静态模型加载成功');
+      debugInfo.setAttribute('text', 'value', '静态模型加载成功，AR模型：等待标记检测...');
+    });
+
+    staticModel.addEventListener('model-error', function(e) {
+      console.error('静态模型加载失败:', e.detail);
+      debugInfo.setAttribute('text', 'value', '静态模型加载失败，错误: ' + e.detail);
+    });
+
+    model.addEventListener('model-error', function(e) {
+      console.error('模型加载失败:', e.detail);
+      document.getElementById('fallbackModel').setAttribute('visible', 'true');
+      debugInfo.setAttribute('text', 'value', '模型加载失败，显示备用模型');
+      
+      // 尝试不同的路径格式
+      setTimeout(() => {
+        console.log('尝试备用路径...');
+        model.setAttribute('gltf-model', './demo/26380429b7334e1ea9723d2d858b921d.gltf');
+      }, 2000);
+    });
+
+    // 标记检测事件
+    const marker = document.getElementById('marker');
+    const message = document.getElementById('noMarkerMessage');
+    
+    marker.addEventListener('markerFound', function() {
+      console.log('标记找到');
+      message.setAttribute('visible', 'false');
+      debugInfo.setAttribute('text', 'value', '标记已找到，模型应该可见');
+      
+      // 标记找到时，手动触发一次模型更新，确保显示
+      setTimeout(() => {
+        console.log('触发模型更新');
+        model.setAttribute('scale', '0.1 0.1 0.1');
+        model.setAttribute('visible', 'true');
+      }, 500);
+    });
+    
+    marker.addEventListener('markerLost', function() {
+      console.log('标记丢失');
+      message.setAttribute('visible', 'true');
+      debugInfo.setAttribute('text', 'value', '标记丢失，请重新对准');
+    });
+
+    // 检查AR.js是否正常初始化
+    setTimeout(() => {
+      if (window.ARjs) {
+        console.log('AR.js已成功初始化');
+        debugInfo.setAttribute('text', 'value', 'AR.js初始化成功，等待模型加载...');
+      } else {
+        console.warn('AR.js未成功初始化');
+        debugInfo.setAttribute('text', 'value', 'AR.js初始化可能有问题');
+      }
+    }, 2000);
+
+    // 检查控制台错误
+    window.addEventListener('error', function(e) {
+      console.error('全局错误:', e.error);
+      debugInfo.setAttribute('text', 'value', '错误: ' + (e.error ? e.error.message : '未知错误'));
+    });
+
+    // 保持简洁的调试信息，不添加帧计数
+  </script>
+</body>
+</html>
